@@ -151,7 +151,7 @@ class IndianMarketDataService:
             status = "POST_MARKET"
             session_text = "Market Closed (15:30 IST) • Reopens Next Session"
 
-        return {
+        res = {
             "market": "INDIA",
             "exchange": "NSE / BSE",
             "currency": cls.CURRENCY,
@@ -162,7 +162,26 @@ class IndianMarketDataService:
             "server_time_ist": now_ist.strftime("%d %b %Y, %I:%M:%S %p IST"),
             "market_open_time": "09:15 IST",
             "market_close_time": "15:30 IST",
+            "realtime_engine": "nsepythonserver (NSE Direct) + yfinance",
         }
+
+        # Enrich with live NSE official market status message if reachable
+        try:
+            import nsepythonserver as nse
+            ms = nse.nse_marketStatus()
+            if isinstance(ms, dict):
+                if "marketState" in ms and isinstance(ms["marketState"], list):
+                    for st in ms["marketState"]:
+                        if st.get("market") == "Capital Market":
+                            res["nse_market_status"] = st.get("marketStatus")
+                            res["nse_message"] = st.get("marketStatusMessage")
+                            break
+                if "giftnifty" in ms:
+                    res["gift_nifty_last"] = ms["giftnifty"].get("LASTPRICE")
+        except Exception:
+            pass
+
+        return res
 
     _index_cache: Dict[str, Any] = {}
     _index_cache_ts: float = 0.0
@@ -184,26 +203,51 @@ class IndianMarketDataService:
             pct_change = 0.0
             change = 0.0
             prev_close = 0.0
+            is_live = False
 
+            # 1. Try real-time live feed from nsepythonserver first
             try:
-                t = yf.Ticker(sym)
-                fi = getattr(t, "fast_info", None)
-                if fi and getattr(fi, "last_price", None) is not None:
-                    price = float(fi.last_price)
-                    prev_close = float(fi.previous_close or price)
-                    change = price - prev_close
-                    pct_change = (change / prev_close) * 100 if prev_close else 0.0
-                else:
-                    hist = t.history(period="5d", interval="1d")
-                    if not hist.empty:
-                        latest = hist.iloc[-1]
-                        prev = hist.iloc[-2] if len(hist) > 1 else latest
-                        price = float(latest["Close"])
-                        prev_close = float(prev["Close"])
+                import nsepythonserver as nse
+                nse_name_map = {
+                    "^NSEI": "NIFTY 50",
+                    "^NSEBANK": "NIFTY BANK",
+                    "^CNXIT": "NIFTY IT",
+                    "^CNXAUTO": "NIFTY AUTO",
+                    "^CNXPHARMA": "NIFTY PHARMA",
+                    "^CNXFMCG": "NIFTY FMCG",
+                    "^CNXMETAL": "NIFTY METAL",
+                }
+                target_nse_name = nse_name_map.get(sym) or name
+                idx_q = nse.nse_get_index_quote(target_nse_name)
+                if isinstance(idx_q, dict) and idx_q.get("last") is not None:
+                    price = float(idx_q["last"])
+                    change = float(idx_q.get("variation") or 0.0)
+                    pct_change = float(idx_q.get("percentChange") or 0.0)
+                    is_live = True
+            except Exception as nse_err:
+                logger.debug(f"nsepythonserver index fetch note for {name}: {nse_err}")
+
+            # 2. Fallback to yfinance if not fetched
+            if price <= 0:
+                try:
+                    t = yf.Ticker(sym)
+                    fi = getattr(t, "fast_info", None)
+                    if fi and getattr(fi, "last_price", None) is not None:
+                        price = float(fi.last_price)
+                        prev_close = float(fi.previous_close or price)
                         change = price - prev_close
                         pct_change = (change / prev_close) * 100 if prev_close else 0.0
-            except Exception as e:
-                logger.debug(f"Index fetch note for {sym}: {e}")
+                    else:
+                        hist = t.history(period="5d", interval="1d")
+                        if not hist.empty:
+                            latest = hist.iloc[-1]
+                            prev = hist.iloc[-2] if len(hist) > 1 else latest
+                            price = float(latest["Close"])
+                            prev_close = float(prev["Close"])
+                            change = price - prev_close
+                            pct_change = (change / prev_close) * 100 if prev_close else 0.0
+                except Exception as e:
+                    logger.debug(f"Index fetch note for {sym}: {e}")
 
             return {
                 "symbol": sym,
@@ -215,6 +259,8 @@ class IndianMarketDataService:
                 "currency": cls.CURRENCY,
                 "currency_symbol": cls.CURRENCY_SYMBOL,
                 "is_positive": pct_change >= 0,
+                "is_live": is_live,
+                "data_source": "NSE-Live-nsepythonserver" if is_live else "YahooFinance-Index",
             }
 
         with ThreadPoolExecutor(max_workers=min(8, len(INDIAN_INDICES))) as pool:

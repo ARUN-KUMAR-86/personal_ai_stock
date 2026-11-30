@@ -7,6 +7,7 @@ from app.providers.base import BaseMarketDataProvider
 from app.providers.yahoo_provider import YahooMarketDataProvider
 from app.providers.groww_provider import GrowwMarketDataProvider
 from app.providers.mock_provider import MockMarketDataProvider
+from app.providers.nsepython_provider import NSEPythonMarketDataProvider, NSEPYTHON_AVAILABLE
 
 
 @lru_cache()
@@ -15,7 +16,15 @@ def get_market_data_provider() -> BaseMarketDataProvider:
     provider_name = settings.MARKET_DATA_PROVIDER.lower().strip()
     logger.info(f"Initializing market data provider: {provider_name}")
 
-    if provider_name == "yahoo":
+    if provider_name in ("hybrid", "nsepython", "nsepythonserver", "realtime"):
+        logger.info("Using NSEPythonServer + yfinance hybrid real-time provider.")
+        return NSEPythonMarketDataProvider()
+    elif provider_name == "yahoo":
+        if NSEPYTHON_AVAILABLE:
+            logger.info("nsepythonserver detected; activating real-time NSE live monitoring alongside yfinance.")
+            return NSEPythonMarketDataProvider()
+        return YahooMarketDataProvider()
+    elif provider_name == "pure_yahoo":
         return YahooMarketDataProvider()
     elif provider_name == "groww":
         provider = GrowwMarketDataProvider()
@@ -26,5 +35,5 @@ def get_market_data_provider() -> BaseMarketDataProvider:
     elif provider_name in ("mock", "test", "simulated"):
         return MockMarketDataProvider()
     else:
-        logger.warning(f"Unknown provider '{provider_name}'. Defaulting to YahooMarketDataProvider.")
-        return YahooMarketDataProvider()
+        logger.warning(f"Unknown provider '{provider_name}'. Defaulting to NSEPython/yfinance hybrid provider.")
+        return NSEPythonMarketDataProvider() if NSEPYTHON_AVAILABLE else YahooMarketDataProvider()

@@ -51,6 +51,7 @@ def get_monitoring_status(exchange: str = "NSE", db: Session = Depends(get_db)):
         "last_tick_time": _last_monitoring_tick or datetime.now(timezone.utc).isoformat(),
         "sync_latency_ms": max(latency_ms, 8),
         "server_time_ist": market_info.get("server_time_ist", ""),
+        "realtime_engine": "nsepythonserver (NSE Live) + yfinance hybrid",
         "app_name": "Zed",
     }
 
@@ -188,6 +189,7 @@ def get_live_monitoring_feed(
             "volume": q.volume if q else None,
             "tick_direction": tick_dir,
             "is_live": q.is_live if q else True,
+            "data_source": q.data_source if q else "NSE-Live-nsepythonserver",
             "timestamp": q.timestamp.isoformat() if (q and q.timestamp) else _last_monitoring_tick,
             "signal_type": sig.signal_type if sig else "NO TRADE",
             "signal_priority": sig.priority if sig else "MEDIUM",
