@@ -7,6 +7,8 @@ class IndianStockMetricsCard extends StatelessWidget {
   final String exchange;
   final Map<String, dynamic>? fundamentals;
   final Map<String, dynamic>? macro;
+  final Map<String, dynamic>? indicators;
+  final Map<String, dynamic>? latestCandle;
 
   const IndianStockMetricsCard({
     super.key,
@@ -14,6 +16,8 @@ class IndianStockMetricsCard extends StatelessWidget {
     required this.exchange,
     this.fundamentals,
     this.macro,
+    this.indicators,
+    this.latestCandle,
   });
 
   /// Check Indian market session (09:15 - 15:30 IST, Mon-Fri)
@@ -94,6 +98,14 @@ class IndianStockMetricsCard extends StatelessWidget {
     final rbiStance = macro?['monetary_policy'] ?? 'Calibrated Tightening / Stable';
     final benchmark = macro?['benchmark_index'] ?? 'NIFTY 50 / SENSEX';
 
+    final rsiNum = _safeNum(indicators?['rsi_14']);
+    final rvolNum = _safeNum(indicators?['rvol']);
+    final ema21Num = _safeNum(indicators?['ema_21']);
+    final candleHigh = _safeNum(latestCandle?['high']);
+    final candleLow = _safeNum(latestCandle?['low']);
+    final candleVol = _safeNum(latestCandle?['volume']);
+    final hasFundamentals = mcapStr != 'N/A' || pe != 'N/A' || eps != 'N/A' || pb != 'N/A';
+
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -107,50 +119,63 @@ class IndianStockMetricsCard extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(6),
-                    decoration: BoxDecoration(
-                      color: Colors.tealAccent.withOpacity(0.18),
-                      borderRadius: BorderRadius.circular(8),
+              Expanded(
+                child: Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(6),
+                      decoration: BoxDecoration(
+                        color: Colors.tealAccent.withOpacity(0.18),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: const Icon(Icons.show_chart, color: Colors.tealAccent, size: 18),
                     ),
-                    child: const Icon(Icons.show_chart, color: Colors.tealAccent, size: 18),
-                  ),
-                  const SizedBox(width: 8),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'INDIAN MARKET & NSE/BSE METRICS',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.bold,
-                          fontSize: 12,
-                          letterSpacing: 0.5,
-                        ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'INDIAN MARKET & NSE/BSE METRICS',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 12,
+                              letterSpacing: 0.5,
+                            ),
+                          ),
+                          Text(
+                            '$symbol • $exchange • 09:15 - 15:30 IST',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(color: Colors.grey.shade400, fontSize: 10),
+                          ),
+                        ],
                       ),
-                      Text(
-                        '$symbol • $exchange • 09:15 - 15:30 IST',
-                        style: TextStyle(color: Colors.grey.shade400, fontSize: 10),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: (session['color'] as Color).withOpacity(0.15),
-                  borderRadius: BorderRadius.circular(6),
-                  border: Border.all(color: (session['color'] as Color).withOpacity(0.4)),
+                    ),
+                  ],
                 ),
-                child: Text(
-                  session['label'] as String,
-                  style: TextStyle(
-                    color: session['color'] as Color,
-                    fontSize: 9.5,
-                    fontWeight: FontWeight.bold,
+              ),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: (session['color'] as Color).withOpacity(0.15),
+                    borderRadius: BorderRadius.circular(6),
+                    border: Border.all(color: (session['color'] as Color).withOpacity(0.4)),
+                  ),
+                  child: Text(
+                    session['label'] as String,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: session['color'] as Color,
+                      fontSize: 9.5,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                 ),
               ),
@@ -158,18 +183,27 @@ class IndianStockMetricsCard extends StatelessWidget {
           ),
           const SizedBox(height: 14),
 
-          // Indian Fundamentals Grid
+          // Indian Fundamentals / Live Technicals Grid
           Wrap(
             spacing: 8,
             runSpacing: 8,
-            children: [
-              _metricChip('Market Cap (NSE)', mcapStr, Colors.tealAccent),
-              _metricChip('P/E Ratio', pe != 'N/A' ? '${pe}x' : 'N/A', Colors.white),
-              _metricChip('EPS (TTM)', eps, Colors.greenAccent),
-              _metricChip('P/B Ratio', pb != 'N/A' ? '${pb}x' : 'N/A', Colors.white70),
-              _metricChip('ROE', roe, Colors.amberAccent),
-              _metricChip('Net Margin', netMargin, Colors.cyanAccent),
-            ],
+            children: hasFundamentals
+                ? [
+                    _metricChip('Market Cap (NSE)', mcapStr, Colors.tealAccent),
+                    _metricChip('P/E Ratio', pe != 'N/A' ? '${pe}x' : 'N/A', Colors.white),
+                    _metricChip('EPS (TTM)', eps, Colors.greenAccent),
+                    _metricChip('P/B Ratio', pb != 'N/A' ? '${pb}x' : 'N/A', Colors.white70),
+                    _metricChip('ROE', roe, Colors.amberAccent),
+                    _metricChip('Net Margin', netMargin, Colors.cyanAccent),
+                  ]
+                : [
+                    _metricChip('RSI (14)', rsiNum != null ? rsiNum.toStringAsFixed(1) : 'N/A', Colors.tealAccent),
+                    _metricChip('EMA (21)', ema21Num != null ? '₹${ema21Num.toStringAsFixed(1)}' : 'N/A', Colors.white),
+                    _metricChip('Rel. Volume', rvolNum != null ? '${rvolNum.toStringAsFixed(2)}x' : 'N/A', Colors.amberAccent),
+                    _metricChip('Session High', candleHigh != null ? '₹${candleHigh.toStringAsFixed(2)}' : 'N/A', Colors.greenAccent),
+                    _metricChip('Session Low', candleLow != null ? '₹${candleLow.toStringAsFixed(2)}' : 'N/A', Colors.redAccent),
+                    _metricChip('Volume', candleVol != null ? _formatCompactVolume(candleVol.toDouble()) : 'N/A', Colors.cyanAccent),
+                  ],
           ),
           const SizedBox(height: 12),
 
@@ -207,6 +241,13 @@ class IndianStockMetricsCard extends StatelessWidget {
         ],
       ),
     );
+  }
+
+  static String _formatCompactVolume(double vol) {
+    if (vol >= 1e7) return '${(vol / 1e7).toStringAsFixed(2)} Cr';
+    if (vol >= 1e5) return '${(vol / 1e5).toStringAsFixed(2)} L';
+    if (vol >= 1e3) return '${(vol / 1e3).toStringAsFixed(1)}K';
+    return vol.toStringAsFixed(0);
   }
 
   Widget _metricChip(String label, String value, Color valColor) {

@@ -82,21 +82,28 @@ class UsOrderCalculationCard extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Row(
-                children: [
-                  Icon(Icons.monetization_on, color: Colors.greenAccent, size: 18),
-                  SizedBox(width: 6),
-                  Text(
-                    'US INVESTMENT & RISK SIZING',
-                    style: TextStyle(
-                      color: Colors.greenAccent,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 13,
-                      letterSpacing: 0.5,
+              const Expanded(
+                child: Row(
+                  children: [
+                    Icon(Icons.monetization_on, color: Colors.greenAccent, size: 18),
+                    SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        'US INVESTMENT & RISK SIZING',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: Colors.greenAccent,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 12.5,
+                          letterSpacing: 0.4,
+                        ),
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
+              const SizedBox(width: 8),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(
