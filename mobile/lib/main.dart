@@ -9,9 +9,11 @@ import 'screens/portfolio_screen.dart';
 import 'screens/notifications_screen.dart';
 import 'screens/settings_screen.dart';
 import 'services/notification_service.dart';
+import 'services/app_folder_service.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await AppFolderService.ensureInitialized();
 
   FlutterError.onError = (details) {
     FlutterError.presentError(details);

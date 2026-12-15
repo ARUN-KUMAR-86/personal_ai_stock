@@ -13,6 +13,7 @@ import '../models/prediction.dart';
 import '../services/api_service.dart';
 import '../services/storage_service.dart';
 import '../services/notification_service.dart';
+import '../services/app_folder_service.dart';
 
 class AppState extends ChangeNotifier {
   final ApiService api = ApiService();
@@ -196,6 +197,9 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> _initData() async {
+    // 0. Ensure persistent phone folders (past, present, future, app_files) exist immediately
+    await AppFolderService.ensureInitialized();
+
     // 1. Immediately load cached data from device storage (instant 0ms startup, zero hang)
     await _loadCachedData();
 
@@ -204,9 +208,9 @@ class AppState extends ChangeNotifier {
       refreshAll(silent: true),
       fetchMarketOverview(silent: true),
       fetchLiveFeed(exchange: activeExchangeDefault),
-    ]).catchError((e) {
+    ]).then((_) => syncAllDataToPhoneFolder(silent: true)).catchError((e) {
       debugPrint('Initial background cloud refresh notice: $e');
-      return <void>[];
+      return <String, dynamic>{};
     });
 
     // 3. Start smooth live sync loop (every 15s)
@@ -1870,6 +1874,120 @@ class AppState extends ChangeNotifier {
 
   Future<void> logoutGroww() async {
     await disconnectGroww();
+  }
+
+  /// Syncs Past, Present, Future, and App Config files into the persistent phone folder.
+  Future<Map<String, dynamic>> syncAllDataToPhoneFolder({bool silent = false}) async {
+    try {
+      await AppFolderService.ensureInitialized();
+
+      // PAST: Trades history, alert archive, recently analyzed stocks
+      await AppFolderService.saveJsonNow(
+        AppFolderService.folderPast,
+        'paper_trades_history.json',
+        paperTrades.map((t) => t.toJson()).toList(),
+      );
+      await AppFolderService.saveJsonNow(
+        AppFolderService.folderPast,
+        'alerts_history.json',
+        alerts.map((a) => a.toJson()).toList(),
+      );
+      await AppFolderService.saveJsonNow(
+        AppFolderService.folderPast,
+        'recently_analyzed.json',
+        recentAnalyzedStocks,
+      );
+
+      // PRESENT: Live portfolio, active stocks, latest signals, unread alerts, live feed
+      if (portfolio != null) {
+        await AppFolderService.saveJsonNow(
+          AppFolderService.folderPresent,
+          'portfolio_live.json',
+          portfolio!.toJson(),
+        );
+      }
+      await AppFolderService.saveJsonNow(
+        AppFolderService.folderPresent,
+        isUSMarket ? 'stocks_us_live.json' : 'stocks_india_live.json',
+        stocks.map((s) => s.toJson()).toList(),
+      );
+      await AppFolderService.saveJsonNow(
+        AppFolderService.folderPresent,
+        'signals_latest.json',
+        latestSignals.map((s) => s.toJson()).toList(),
+      );
+      await AppFolderService.saveJsonNow(
+        AppFolderService.folderPresent,
+        'alerts_active.json',
+        alerts.where((a) => !a.isRead).map((a) => a.toJson()).toList(),
+      );
+      if (marketOverview != null) {
+        await AppFolderService.saveJsonNow(
+          AppFolderService.folderPresent,
+          isUSMarket ? 'market_overview_us.json' : 'market_overview_india.json',
+          marketOverview,
+        );
+      }
+
+      // FUTURE: Watchlist, Gemini AI predictions, trading plan
+      await AppFolderService.saveJsonNow(
+        AppFolderService.folderFuture,
+        'watchlist.json',
+        watchlistItems.isNotEmpty
+            ? watchlistItems.map((w) => w.toJson()).toList()
+            : watchlistSymbols.toList(),
+      );
+      await AppFolderService.saveJsonNow(
+        AppFolderService.folderFuture,
+        'ai_predictions.json',
+        topPredictions.map((p) => p.toJson()).toList(),
+      );
+      await AppFolderService.saveJsonNow(
+        AppFolderService.folderFuture,
+        'trading_plan_settings.json',
+        {
+          'active_market': activeMarket,
+          'active_algorithm': activeAlgorithm,
+          'auto_take_profit': autoTakeProfit,
+          'only_sell_alerts': onlySellAlerts,
+          'trading_mode': tradingControl?.tradingMode ?? 'PAPER',
+          'trading_budget': tradingControl?.tradingBudget ?? 300.0,
+          'max_amount_per_trade': tradingControl?.maxAmountPerTrade ?? 5000.0,
+          'daily_loss_limit': tradingControl?.dailyLossLimit ?? 1500.0,
+          'is_trading_active': tradingControl?.isTradingActive ?? true,
+        },
+      );
+
+      // APP_FILES: Config, backup manifest, and rolling sync log
+      await StorageService.syncConfigToFolder();
+      final stats = await AppFolderService.getFolderStats();
+      await AppFolderService.saveJsonNow(
+        AppFolderService.folderAppFiles,
+        'zed_backup_manifest.json',
+        {
+          'active_market': activeMarket,
+          'stocks_count': stocks.length,
+          'signals_count': latestSignals.length,
+          'alerts_count': alerts.length,
+          'paper_trades_count': paperTrades.length,
+          'watchlist_count': watchlistSymbols.length,
+          'predictions_count': topPredictions.length,
+          'folder_stats': stats,
+        },
+      );
+      await AppFolderService.saveTextNow(
+        AppFolderService.folderAppFiles,
+        'app_sync_log.txt',
+        'Last Full Sync: ${DateTime.now().toIso8601String()}\n'
+        'Market: $activeMarket | Online: $isOnline | Latency: ${syncLatencyMs}ms\n'
+        'Counts -> Stocks: ${stocks.length}, Signals: ${latestSignals.length}, Alerts: ${alerts.length}, Trades: ${paperTrades.length}, Watchlist: ${watchlistSymbols.length}\n',
+      );
+      if (!silent) notifyListeners();
+      return stats;
+    } catch (e) {
+      debugPrint('syncAllDataToPhoneFolder notice: $e');
+      return {};
+    }
   }
 
   @override

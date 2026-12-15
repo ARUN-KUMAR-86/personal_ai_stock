@@ -3,6 +3,7 @@ import 'package:http/http.dart' as http;
 import 'package:provider/provider.dart';
 import '../state/app_state.dart';
 import '../services/storage_service.dart';
+import '../services/app_folder_service.dart';
 import '../widgets/zed_logo.dart';
 import 'trading_control_screen.dart';
 
@@ -18,6 +19,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
   bool isSaving = false;
   String? connectionStatus;
   bool isTestingPush = false;
+  bool isSyncingFolder = false;
+  Map<String, dynamic> folderStats = {};
 
   String preferredHorizon = '1-DAY'; // '1-DAY', '1-MONTH', 'ALL'
 
@@ -25,7 +28,36 @@ class _SettingsScreenState extends State<SettingsScreen> {
   void initState() {
     super.initState();
     _loadSettings();
+    _loadFolderStats();
     _autoCheckCloudStatus();
+  }
+
+  Future<void> _loadFolderStats() async {
+    final stats = await AppFolderService.getFolderStats();
+    if (!mounted) return;
+    setState(() {
+      folderStats = stats;
+    });
+  }
+
+  Future<void> _syncAllToFolder() async {
+    setState(() => isSyncingFolder = true);
+    final stats = await context.read<AppState>().syncAllDataToPhoneFolder();
+    if (!mounted) return;
+    setState(() {
+      isSyncingFolder = false;
+      if (stats.isNotEmpty) {
+        folderStats = stats;
+      }
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          'Synced Past, Present, Future & App files to ${folderStats['publicFolderPath'] ?? 'Documents/ZedAIStock'}',
+        ),
+        backgroundColor: const Color(0xFF10B981),
+      ),
+    );
   }
 
   Future<void> _autoCheckCloudStatus() async {
@@ -544,6 +576,91 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ],
             ),
           ),
+          // 5. PERSISTENT PHONE STORAGE FOLDER (PAST / PRESENT / FUTURE / APP FILES)
+          const SizedBox(height: 16),
+          _buildCard(
+            context,
+            title: 'PHONE STORAGE FOLDER (${folderStats['rootFolderName'] ?? 'ZedAIStock'})',
+            icon: Icons.folder_copy_outlined,
+            iconColor: const Color(0xFF10B981),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'All app-required data for Past, Present & Future is automatically created and saved on your phone:',
+                  style: TextStyle(
+                    color: isDark ? Colors.grey.shade400 : const Color(0xFF64748B),
+                    fontSize: 12,
+                    height: 1.35,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: isDark ? const Color(0xFF0B0F19) : const Color(0xFFF1F5F9),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: theme.dividerColor),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Phone Documents: ${folderStats['publicFolderPath'] ?? AppFolderService.publicFolderPath ?? 'Documents/ZedAIStock'}',
+                        style: const TextStyle(fontFamily: 'monospace', fontSize: 10.5, fontWeight: FontWeight.w600),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'App Vault: ${folderStats['appFolderPath'] ?? AppFolderService.appFolderPath ?? 'Android/data/.../ZedAIStock'}',
+                        style: TextStyle(
+                          fontFamily: 'monospace',
+                          fontSize: 10,
+                          color: isDark ? Colors.grey.shade400 : const Color(0xFF64748B),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    _folderCountBadge('past/', (folderStats['subfolderCounts']?['past'] ?? 0).toString(), Colors.amber),
+                    _folderCountBadge('present/', (folderStats['subfolderCounts']?['present'] ?? 0).toString(), const Color(0xFF10B981)),
+                    _folderCountBadge('future/', (folderStats['subfolderCounts']?['future'] ?? 0).toString(), const Color(0xFF2563EB)),
+                    _folderCountBadge('app_files/', (folderStats['subfolderCounts']?['app_files'] ?? 0).toString(), Colors.purpleAccent),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton.icon(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF10B981),
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 11),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                    ),
+                    icon: isSyncingFolder
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                          )
+                        : const Icon(Icons.save_alt_rounded, size: 18),
+                    label: Text(
+                      isSyncingFolder ? 'Syncing Past / Present / Future...' : 'Sync All Data to Folder Now',
+                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5),
+                    ),
+                    onPressed: isSyncingFolder ? null : _syncAllToFolder,
+                  ),
+                ),
+              ],
+            ),
+          ),
+
           // 6. ZED SYSTEM & APP INFORMATION
           const SizedBox(height: 16),
           _buildCard(
@@ -587,6 +704,26 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
           const SizedBox(height: 24),
         ],
+      ),
+    );
+  }
+
+  Widget _folderCountBadge(String folder, String count, Color color) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: color.withOpacity(0.14),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: color.withOpacity(0.45)),
+      ),
+      child: Text(
+        '$folder ($count files)',
+        style: TextStyle(
+          color: color,
+          fontSize: 11,
+          fontWeight: FontWeight.bold,
+          fontFamily: 'monospace',
+        ),
       ),
     );
   }

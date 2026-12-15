@@ -6,6 +6,7 @@ import '../models/portfolio.dart';
 import '../models/stock_summary.dart';
 import '../models/signal.dart';
 import '../models/alert.dart';
+import 'app_folder_service.dart';
 
 class StorageService {
   static const String keyBaseUrl = 'backend_base_url';
@@ -88,6 +89,7 @@ class StorageService {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(keyBaseUrl, cloudProductionUrl);
     _cachedActiveBaseUrl = cloudProductionUrl;
+    await syncConfigToFolder();
   }
 
   static Future<void> setBaseUrl(String url) async {
@@ -95,6 +97,7 @@ class StorageService {
     final clean = url.trim();
     await prefs.setString(keyBaseUrl, clean);
     _cachedActiveBaseUrl = clean;
+    await syncConfigToFolder();
   }
 
   static Future<String?> getAuthToken() async {
@@ -126,12 +129,26 @@ class StorageService {
 
   static Future<List<String>> getWatchlist() async {
     final prefs = await SharedPreferences.getInstance();
-    return prefs.getStringList(keyWatchlist) ?? [];
+    final existing = prefs.getStringList(keyWatchlist);
+    if (existing != null && existing.isNotEmpty) {
+      return existing;
+    }
+    final folderData = await AppFolderService.readJsonData(AppFolderService.folderFuture, 'watchlist.json');
+    if (folderData is List) {
+      final restored = folderData.map((e) => e.toString().toUpperCase()).toList();
+      if (restored.isNotEmpty) {
+        await prefs.setStringList(keyWatchlist, restored);
+      }
+      return restored;
+    }
+    return [];
   }
 
   static Future<void> saveWatchlist(List<String> symbols) async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setStringList(keyWatchlist, symbols.map((s) => s.toUpperCase()).toList());
+    final clean = symbols.map((s) => s.toUpperCase()).toList();
+    await prefs.setStringList(keyWatchlist, clean);
+    AppFolderService.scheduleSaveJson(AppFolderService.folderFuture, 'watchlist.json', clean);
   }
 
   static Future<bool> toggleWatchlist(String symbol) async {
@@ -147,6 +164,7 @@ class StorageService {
       added = true;
     }
     await prefs.setStringList(keyWatchlist, list);
+    AppFolderService.scheduleSaveJson(AppFolderService.folderFuture, 'watchlist.json', list);
     return added;
   }
 
@@ -158,8 +176,10 @@ class StorageService {
   static Future<void> saveCachedPortfolio(PortfolioSummary portfolio) async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      final jsonStr = jsonEncode(portfolio.toJson());
+      final payload = portfolio.toJson();
+      final jsonStr = jsonEncode(payload);
       await prefs.setString(keyCachedPortfolio, jsonStr);
+      AppFolderService.scheduleSaveJson(AppFolderService.folderPresent, 'portfolio_live.json', payload);
     } catch (e) {
       debugPrint('Error caching portfolio locally: $e');
     }
@@ -173,6 +193,11 @@ class StorageService {
         final decoded = jsonDecode(str);
         return PortfolioSummary.fromJson(decoded);
       }
+      final folderData = await AppFolderService.readJsonData(AppFolderService.folderPresent, 'portfolio_live.json');
+      if (folderData is Map<String, dynamic>) {
+        await prefs.setString(keyCachedPortfolio, jsonEncode(folderData));
+        return PortfolioSummary.fromJson(folderData);
+      }
     } catch (e) {
       debugPrint('Error reading cached portfolio: $e');
     }
@@ -184,6 +209,7 @@ class StorageService {
       final prefs = await SharedPreferences.getInstance();
       final rawList = trades.map((t) => t.toJson()).toList();
       await prefs.setString(keyCachedPaperTrades, jsonEncode(rawList));
+      AppFolderService.scheduleSaveJson(AppFolderService.folderPast, 'paper_trades_history.json', rawList);
     } catch (e) {
       debugPrint('Error caching paper trades: $e');
     }
@@ -196,6 +222,11 @@ class StorageService {
       if (str != null && str.isNotEmpty) {
         final List decoded = jsonDecode(str);
         return decoded.map((item) => PaperTrade.fromJson(item)).toList();
+      }
+      final folderData = await AppFolderService.readJsonData(AppFolderService.folderPast, 'paper_trades_history.json');
+      if (folderData is List && folderData.isNotEmpty) {
+        await prefs.setString(keyCachedPaperTrades, jsonEncode(folderData));
+        return folderData.map((item) => PaperTrade.fromJson(item)).toList();
       }
     } catch (e) {
       debugPrint('Error reading cached paper trades: $e');
@@ -217,8 +248,15 @@ class StorageService {
   static Future<void> saveCachedStocks(List<StockSummary> stocks, {String market = 'INDIA'}) async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      final key = market.toUpperCase() == 'US' ? '${keyCachedStocks}_US' : '${keyCachedStocks}_INDIA';
-      await prefs.setString(key, jsonEncode(stocks.map((s) => s.toJson()).toList()));
+      final isUs = market.toUpperCase() == 'US';
+      final key = isUs ? '${keyCachedStocks}_US' : '${keyCachedStocks}_INDIA';
+      final payload = stocks.map((s) => s.toJson()).toList();
+      await prefs.setString(key, jsonEncode(payload));
+      AppFolderService.scheduleSaveJson(
+        AppFolderService.folderPresent,
+        isUs ? 'stocks_us_live.json' : 'stocks_india_live.json',
+        payload,
+      );
     } catch (_) {}
   }
 
@@ -238,7 +276,9 @@ class StorageService {
   static Future<void> saveCachedSignals(List<StockSignal> signals) async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(keyCachedSignals, jsonEncode(signals.map((s) => s.toJson()).toList()));
+      final payload = signals.map((s) => s.toJson()).toList();
+      await prefs.setString(keyCachedSignals, jsonEncode(payload));
+      AppFolderService.scheduleSaveJson(AppFolderService.folderPresent, 'signals_latest.json', payload);
     } catch (_) {}
   }
 
@@ -250,6 +290,11 @@ class StorageService {
         final List decoded = jsonDecode(str);
         return decoded.map((e) => StockSignal.fromJson(e)).toList();
       }
+      final folderData = await AppFolderService.readJsonData(AppFolderService.folderPresent, 'signals_latest.json');
+      if (folderData is List && folderData.isNotEmpty) {
+        await prefs.setString(keyCachedSignals, jsonEncode(folderData));
+        return folderData.map((e) => StockSignal.fromJson(e)).toList();
+      }
     } catch (_) {}
     return [];
   }
@@ -257,7 +302,12 @@ class StorageService {
   static Future<void> saveCachedAlerts(List<StockAlert> alerts) async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(keyCachedAlerts, jsonEncode(alerts.map((a) => a.toJson()).toList()));
+      final payload = alerts.map((a) => a.toJson()).toList();
+      await prefs.setString(keyCachedAlerts, jsonEncode(payload));
+      final unread = alerts.where((a) => !a.isRead).map((a) => a.toJson()).toList();
+      final history = alerts.where((a) => a.isRead).map((a) => a.toJson()).toList();
+      AppFolderService.scheduleSaveJson(AppFolderService.folderPresent, 'alerts_active.json', unread);
+      AppFolderService.scheduleSaveJson(AppFolderService.folderPast, 'alerts_history.json', history.isNotEmpty ? history : payload);
     } catch (_) {}
   }
 
@@ -269,6 +319,11 @@ class StorageService {
         final List decoded = jsonDecode(str);
         return decoded.map((e) => StockAlert.fromJson(e)).toList();
       }
+      final folderData = await AppFolderService.readJsonData(AppFolderService.folderPast, 'alerts_history.json');
+      if (folderData is List && folderData.isNotEmpty) {
+        await prefs.setString(keyCachedAlerts, jsonEncode(folderData));
+        return folderData.map((e) => StockAlert.fromJson(e)).toList();
+      }
     } catch (_) {}
     return [];
   }
@@ -276,8 +331,14 @@ class StorageService {
   static Future<void> saveCachedOverview(Map<String, dynamic> overview, {String market = 'INDIA'}) async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      final key = market.toUpperCase() == 'US' ? '${keyCachedOverview}_US' : '${keyCachedOverview}_INDIA';
+      final isUs = market.toUpperCase() == 'US';
+      final key = isUs ? '${keyCachedOverview}_US' : '${keyCachedOverview}_INDIA';
       await prefs.setString(key, jsonEncode(overview));
+      AppFolderService.scheduleSaveJson(
+        AppFolderService.folderPresent,
+        isUs ? 'market_overview_us.json' : 'market_overview_india.json',
+        overview,
+      );
     } catch (_) {}
   }
 
@@ -370,6 +431,25 @@ class StorageService {
         list.removeRange(15, list.length);
       }
       await prefs.setStringList(key, list);
+      AppFolderService.scheduleSaveJson(AppFolderService.folderPast, 'recently_analyzed.json', {
+        'india': prefs.getStringList('recently_analyzed_INDIA') ?? [],
+        'us': prefs.getStringList('recently_analyzed_US') ?? [],
+      });
+    } catch (_) {}
+  }
+
+  static Future<void> syncConfigToFolder() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await AppFolderService.saveJsonNow(AppFolderService.folderAppFiles, 'app_config.json', {
+        'base_url': prefs.getString(keyBaseUrl) ?? defaultBaseUrl,
+        'active_market': prefs.getString(keyActiveMarket) ?? 'INDIA',
+        'active_algorithm': prefs.getString(keyActiveAlgorithm) ?? 'Highest Profit Maximizer (Auto Take Money)',
+        'auto_take_profit': prefs.getBool(keyAutoTakeProfit) ?? true,
+        'only_sell_alerts': prefs.getBool(keyOnlySellAlerts) ?? true,
+        'dark_mode': prefs.getBool(keyDarkMode) ?? false,
+        'preferred_time_horizon': prefs.getString('user_preferred_time_horizon') ?? '1-DAY',
+      });
     } catch (_) {}
   }
 }
