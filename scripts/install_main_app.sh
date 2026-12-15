@@ -6,6 +6,8 @@ PKG="com.personal.aistock"
 
 APK=""
 for cand in \
+  "$ROOT_DIR/mobile/build/app/outputs/flutter-apk/app-prod-release.apk" \
+  "$ROOT_DIR/mobile/build/app/outputs/flutter-apk/app-prod-arm64-v8a-release.apk" \
   "$ROOT_DIR/mobile/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk" \
   "$ROOT_DIR/mobile/build/app/outputs/flutter-apk/app-release.apk"; do
   if [ -f "$cand" ]; then

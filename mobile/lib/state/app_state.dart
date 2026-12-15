@@ -474,7 +474,9 @@ class AppState extends ChangeNotifier {
     final ex = exchange ?? (m == 'US' ? 'US' : 'NSE');
     await addRecentlyAnalyzed(symbol);
     try {
-      final res = await api.getCompleteStockAnalysis(symbol, market: m, exchange: ex, timeHorizon: timeHorizon);
+      final res = await api
+          .getCompleteStockAnalysis(symbol, market: m, exchange: ex, timeHorizon: timeHorizon)
+          .timeout(const Duration(seconds: 4));
       if (res.isNotEmpty && res['current_price'] != null) {
         return res;
       }

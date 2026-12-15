@@ -10,6 +10,8 @@ ADB="${ADB:-/home/arun/android-sdk/platform-tools/adb}"
 # Look for freshly built APK in flutter-apk output folder
 APK=""
 for cand in \
+  "$ROOT_DIR/mobile/build/app/outputs/flutter-apk/app-prod-release.apk" \
+  "$ROOT_DIR/mobile/build/app/outputs/flutter-apk/app-prod-arm64-v8a-release.apk" \
   "$ROOT_DIR/mobile/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk" \
   "$ROOT_DIR/mobile/build/app/outputs/flutter-apk/app-release.apk" \
   "$ROOT_DIR/app-arm64-v8a-release.apk"; do

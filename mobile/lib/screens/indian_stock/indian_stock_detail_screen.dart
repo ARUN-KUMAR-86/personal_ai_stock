@@ -571,59 +571,73 @@ class _IndianStockDetailScreenState extends State<IndianStockDetailScreen> {
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                  margin: const EdgeInsets.only(bottom: 4),
-                                  decoration: BoxDecoration(
-                                    color: Colors.teal.withOpacity(0.2),
-                                    borderRadius: BorderRadius.circular(4),
-                                    border: Border.all(color: Colors.tealAccent.withOpacity(0.4)),
-                                  ),
-                                  child: Text(
-                                    marketTag,
-                                    style: const TextStyle(
-                                      color: Colors.tealAccent,
-                                      fontSize: 10,
-                                      fontWeight: FontWeight.bold,
-                                      letterSpacing: 0.5,
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                    margin: const EdgeInsets.only(bottom: 4),
+                                    decoration: BoxDecoration(
+                                      color: Colors.teal.withOpacity(0.2),
+                                      borderRadius: BorderRadius.circular(4),
+                                      border: Border.all(color: Colors.tealAccent.withOpacity(0.4)),
                                     ),
-                                  ),
-                                ),
-                                Text(
-                                  '₹${currentPrice.toStringAsFixed(2)}',
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 28,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                                const SizedBox(height: 4),
-                                Row(
-                                  children: [
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                      decoration: BoxDecoration(
-                                        color: Colors.green.withOpacity(0.2),
-                                        borderRadius: BorderRadius.circular(4),
-                                      ),
-                                      child: Text(
-                                        signal?.dataFreshness ?? 'Verified Live',
-                                        style: const TextStyle(color: Colors.greenAccent, fontSize: 10, fontWeight: FontWeight.bold),
+                                    child: Text(
+                                      marketTag,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        color: Colors.tealAccent,
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.bold,
+                                        letterSpacing: 0.5,
                                       ),
                                     ),
-                                    const SizedBox(width: 8),
-                                    Text(
-                                      signal?.dataSource ?? 'Groww / NSE API',
-                                      style: TextStyle(color: Colors.grey.shade400, fontSize: 11),
+                                  ),
+                                  FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    alignment: Alignment.centerLeft,
+                                    child: Text(
+                                      '₹${currentPrice.toStringAsFixed(2)}',
+                                      maxLines: 1,
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 28,
+                                        fontWeight: FontWeight.bold,
+                                      ),
                                     ),
-                                  ],
-                                ),
-                              ],
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Row(
+                                    children: [
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                        decoration: BoxDecoration(
+                                          color: Colors.green.withOpacity(0.2),
+                                          borderRadius: BorderRadius.circular(4),
+                                        ),
+                                        child: Text(
+                                          signal?.dataFreshness ?? 'Verified Live',
+                                          style: const TextStyle(color: Colors.greenAccent, fontSize: 10, fontWeight: FontWeight.bold),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Flexible(
+                                        child: Text(
+                                          signal?.dataSource ?? 'Groww / NSE API',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(color: Colors.grey.shade400, fontSize: 11),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                              ),
                             ),
-                            if (signal != null)
+                            if (signal != null) ...[
+                              const SizedBox(width: 8),
                               Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
@@ -637,6 +651,7 @@ class _IndianStockDetailScreenState extends State<IndianStockDetailScreen> {
                                   ),
                                 ],
                               ),
+                            ],
                           ],
                         ),
                       ],
@@ -670,6 +685,8 @@ class _IndianStockDetailScreenState extends State<IndianStockDetailScreen> {
                     exchange: cleanExchange,
                     fundamentals: completeAnalysis?['company_fundamentals'] as Map<String, dynamic>?,
                     macro: completeAnalysis?['market_macro_intelligence'] as Map<String, dynamic>?,
+                    indicators: signal?.indicatorSummary,
+                    latestCandle: candles.isNotEmpty ? candles.last : null,
                   ),
                   const SizedBox(height: 16),
 
@@ -736,37 +753,46 @@ class _IndianStockDetailScreenState extends State<IndianStockDetailScreen> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(6),
-                    decoration: BoxDecoration(
-                      color: Colors.purpleAccent.withOpacity(0.2),
-                      shape: BoxShape.circle,
+              Expanded(
+                child: Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(6),
+                      decoration: BoxDecoration(
+                        color: Colors.purpleAccent.withOpacity(0.2),
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(Icons.auto_awesome, color: Colors.purpleAccent, size: 16),
                     ),
-                    child: const Icon(Icons.auto_awesome, color: Colors.purpleAccent, size: 16),
-                  ),
-                  const SizedBox(width: 8),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'GEMINI AI INDIAN PREDICTOR',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 13,
-                          fontWeight: FontWeight.bold,
-                          letterSpacing: 0.8,
-                        ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'GEMINI AI INDIAN PREDICTOR',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 13,
+                              fontWeight: FontWeight.bold,
+                              letterSpacing: 0.6,
+                            ),
+                          ),
+                          Text(
+                            pred?.modelUsed ?? 'Google Gemini 3.5 Flash',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(color: Colors.purpleAccent.shade100, fontSize: 10),
+                          ),
+                        ],
                       ),
-                      Text(
-                        pred?.modelUsed ?? 'Google Gemini 3.5 Flash',
-                        style: TextStyle(color: Colors.purpleAccent.shade100, fontSize: 10),
-                      ),
-                    ],
-                  ),
-                ],
+                    ),
+                  ],
+                ),
               ),
+              const SizedBox(width: 8),
               ElevatedButton.icon(
                 style: ElevatedButton.styleFrom(
                   backgroundColor: Colors.purpleAccent.shade700,
@@ -792,7 +818,13 @@ class _IndianStockDetailScreenState extends State<IndianStockDetailScreen> {
             children: [
               Expanded(
                 child: ChoiceChip(
-                  label: const Center(child: Text('1-DAY (Intraday/Swing)')),
+                  label: const SizedBox(
+                    width: double.infinity,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text('1-DAY (Intraday/Swing)'),
+                    ),
+                  ),
                   selected: _selectedHorizon == '1-DAY',
                   selectedColor: Colors.purpleAccent.withOpacity(0.3),
                   labelStyle: TextStyle(
@@ -808,7 +840,13 @@ class _IndianStockDetailScreenState extends State<IndianStockDetailScreen> {
               const SizedBox(width: 8),
               Expanded(
                 child: ChoiceChip(
-                  label: const Center(child: Text('1-MONTH (Positional)')),
+                  label: const SizedBox(
+                    width: double.infinity,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text('1-MONTH (Positional)'),
+                    ),
+                  ),
                   selected: _selectedHorizon == '1-MONTH',
                   selectedColor: Colors.purpleAccent.withOpacity(0.3),
                   labelStyle: TextStyle(
