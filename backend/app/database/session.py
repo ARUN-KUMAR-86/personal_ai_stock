@@ -21,6 +21,10 @@ if db_url in ("sqlite:///./stock_intel.db", "sqlite:///stock_intel.db"):
 connect_args = {}
 if db_url.startswith("sqlite"):
     connect_args["check_same_thread"] = False
+    sqlite_path = db_url.replace("sqlite:///", "", 1)
+    sqlite_dir = os.path.dirname(sqlite_path)
+    if sqlite_dir:
+        os.makedirs(sqlite_dir, exist_ok=True)
 
 engine = create_engine(
     db_url,

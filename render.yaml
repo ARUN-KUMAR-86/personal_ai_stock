@@ -26,7 +26,7 @@ services:
       - key: FCM_SERVICE_ACCOUNT_JSON
         value: ""
       - key: MARKET_DATA_PROVIDER
-        value: yahoo
+        value: hybrid
       - key: AUTO_SCAN_ENABLED
         value: "true"
       - key: SCAN_INTERVAL_MINUTES

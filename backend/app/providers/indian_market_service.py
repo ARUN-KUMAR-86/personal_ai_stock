@@ -101,6 +101,8 @@ class IndianMarketDataService:
             return "JPL.NS"
         if sym == "TATAMOTORS":
             return "TMPV.NS"
+        if sym == "ZOMATO":
+            return "ETERNAL.NS"
         if sym.startswith("^"):
             return sym
         if sym.endswith(".NS") or sym.endswith(".BO"):
@@ -108,6 +110,16 @@ class IndianMarketDataService:
         if exchange.upper() == "BSE":
             return f"{sym}.BO"
         return f"{sym}.NS"
+
+    _nse_status_cache: Dict[str, Any] = {}
+    _nse_status_cache_ts: float = 0.0
+    _nse_backoff_until_ts: float = 0.0
+    _nse_probe_pool: ThreadPoolExecutor = ThreadPoolExecutor(max_workers=4)
+
+    @classmethod
+    def _call_nse_bounded(cls, fn, timeout_sec: float = 5.0):
+        fut = cls._nse_probe_pool.submit(fn)
+        return fut.result(timeout=timeout_sec)
 
     @classmethod
     def get_market_session_status(cls) -> Dict[str, Any]:
@@ -165,21 +177,31 @@ class IndianMarketDataService:
             "realtime_engine": "nsepythonserver (NSE Direct) + yfinance",
         }
 
-        # Enrich with live NSE official market status message if reachable
-        try:
-            import nsepythonserver as nse
-            ms = nse.nse_marketStatus()
-            if isinstance(ms, dict):
-                if "marketState" in ms and isinstance(ms["marketState"], list):
-                    for st in ms["marketState"]:
-                        if st.get("market") == "Capital Market":
-                            res["nse_market_status"] = st.get("marketStatus")
-                            res["nse_message"] = st.get("marketStatusMessage")
-                            break
-                if "giftnifty" in ms:
-                    res["gift_nifty_last"] = ms["giftnifty"].get("LASTPRICE")
-        except Exception:
-            pass
+        # Enrich with cached live NSE official market status message if reachable (respecting 180s backoff)
+        now_ts = now_utc.timestamp()
+        if cls._nse_status_cache and (now_ts - cls._nse_status_cache_ts < 120):
+            res.update(cls._nse_status_cache)
+        elif now_ts >= cls._nse_backoff_until_ts:
+            try:
+                import nsepythonserver as nse
+                ms = cls._call_nse_bounded(nse.nse_marketStatus, timeout_sec=5.0)
+                nse_extra: Dict[str, Any] = {}
+                if isinstance(ms, dict):
+                    if "marketState" in ms and isinstance(ms["marketState"], list):
+                        for st in ms["marketState"]:
+                            if st.get("market") == "Capital Market":
+                                nse_extra["nse_market_status"] = st.get("marketStatus")
+                                nse_extra["nse_message"] = st.get("marketStatusMessage")
+                                break
+                    if "giftnifty" in ms:
+                        nse_extra["gift_nifty_last"] = ms["giftnifty"].get("LASTPRICE")
+                    cls._nse_status_cache = nse_extra
+                    cls._nse_status_cache_ts = now_ts
+                    res.update(nse_extra)
+                else:
+                    cls._nse_backoff_until_ts = now_ts + 180
+            except Exception:
+                cls._nse_backoff_until_ts = now_ts + 180
 
         return res
 
@@ -189,11 +211,13 @@ class IndianMarketDataService:
     _fundamentals_cache_ts: Dict[str, float] = {}
 
     @classmethod
-    def get_indices(cls, force_refresh: bool = False) -> List[Dict[str, Any]]:
+    def get_indices(cls, force_refresh: bool = False, skip_nse: bool = False) -> List[Dict[str, Any]]:
         """Fetches live quotes for major Indian benchmark and sector indices in parallel with caching."""
         now = datetime.now(timezone.utc).timestamp()
         if not force_refresh and cls._index_cache and (now - cls._index_cache_ts < 120):
             return list(cls._index_cache.values())
+
+        use_nse = (not skip_nse) and (now >= cls._nse_backoff_until_ts)
 
         def _fetch_one_index(item: Dict[str, str]) -> Dict[str, Any]:
             sym = item["symbol"]
@@ -205,27 +229,29 @@ class IndianMarketDataService:
             prev_close = 0.0
             is_live = False
 
-            # 1. Try real-time live feed from nsepythonserver first
-            try:
-                import nsepythonserver as nse
-                nse_name_map = {
-                    "^NSEI": "NIFTY 50",
-                    "^NSEBANK": "NIFTY BANK",
-                    "^CNXIT": "NIFTY IT",
-                    "^CNXAUTO": "NIFTY AUTO",
-                    "^CNXPHARMA": "NIFTY PHARMA",
-                    "^CNXFMCG": "NIFTY FMCG",
-                    "^CNXMETAL": "NIFTY METAL",
-                }
-                target_nse_name = nse_name_map.get(sym) or name
-                idx_q = nse.nse_get_index_quote(target_nse_name)
-                if isinstance(idx_q, dict) and idx_q.get("last") is not None:
-                    price = float(idx_q["last"])
-                    change = float(idx_q.get("variation") or 0.0)
-                    pct_change = float(idx_q.get("percentChange") or 0.0)
-                    is_live = True
-            except Exception as nse_err:
-                logger.debug(f"nsepythonserver index fetch note for {name}: {nse_err}")
+            # 1. Try real-time live feed from nsepythonserver first if circuit breaker is closed
+            if use_nse:
+                try:
+                    import nsepythonserver as nse
+                    nse_name_map = {
+                        "^NSEI": "NIFTY 50",
+                        "^NSEBANK": "NIFTY BANK",
+                        "^CNXIT": "NIFTY IT",
+                        "^CNXAUTO": "NIFTY AUTO",
+                        "^CNXPHARMA": "NIFTY PHARMA",
+                        "^CNXFMCG": "NIFTY FMCG",
+                        "^CNXMETAL": "NIFTY METAL",
+                    }
+                    target_nse_name = nse_name_map.get(sym) or name
+                    idx_q = cls._call_nse_bounded(lambda: nse.nse_get_index_quote(target_nse_name), timeout_sec=5.0)
+                    if isinstance(idx_q, dict) and idx_q.get("last") is not None:
+                        price = float(idx_q["last"])
+                        change = float(idx_q.get("variation") or 0.0)
+                        pct_change = float(idx_q.get("percentChange") or 0.0)
+                        is_live = True
+                except Exception as nse_err:
+                    cls._nse_backoff_until_ts = datetime.now(timezone.utc).timestamp() + 180
+                    logger.debug(f"nsepythonserver index fetch note for {name}: {nse_err}")
 
             # 2. Fallback to yfinance if not fetched
             if price <= 0:
