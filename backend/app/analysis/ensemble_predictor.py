@@ -117,7 +117,7 @@ class EnsembleStockPredictor:
             gb.fit(X, y)
             self._gb_model = gb
 
-            rf = RandomForestClassifier(n_estimators=15, max_depth=4, n_jobs=-1, random_state=42)
+            rf = RandomForestClassifier(n_estimators=15, max_depth=4, n_jobs=1, random_state=42)
             rf.fit(X, y)
             self._rf_model = rf
 

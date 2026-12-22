@@ -1,5 +1,6 @@
 """APScheduler background job scheduler for recurring market scanning."""
 
+from datetime import datetime, timezone, timedelta
 from typing import Optional
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.interval import IntervalTrigger
@@ -238,13 +239,15 @@ def start_scheduler():
         )
         logger.info(f"Position monitor scheduled every {settings.POSITION_MONITOR_INTERVAL_SECONDS} seconds.")
 
-        # Full-time 24/7 real-time market monitor job
+        # Full-time 24/7 real-time market monitor job (warm cache 4s after startup without blocking /health)
         scheduler.add_job(
             _scheduled_realtime_market_monitor_job,
             trigger=IntervalTrigger(seconds=60),
+            next_run_time=datetime.now(timezone.utc) + timedelta(seconds=4),
             id="realtime_fulltime_monitor",
             name="24/7 Real-Time Market Monitor",
             replace_existing=True,
+            max_instances=1,
         )
         logger.info("24/7 Real-Time Market Monitor scheduled every 60 seconds.")
 
